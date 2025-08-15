@@ -1,0 +1,818 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terminal de l'École</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Roboto+Mono:wght@400;700&display=swap');
+        
+        body {
+            background-color: #0d1117;
+            color: #22c55e;
+            font-family: 'Roboto Mono', monospace;
+            cursor: none;
+            overflow: hidden;
+            -webkit-user-select: none;
+            -moz-user-select: none;
+            -ms-user-select: none;
+            user-select: none;
+        }
+
+        .terminal-container {
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .terminal-content {
+            width: 100%;
+            height: 100%;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            line-height: 1.25;
+            padding: 1rem;
+            background-color: rgba(13, 17, 23, 0.8);
+        }
+        
+        /* The real input element is hidden but focused */
+        #hidden-input {
+            position: absolute;
+            left: -9999px;
+            top: -9999px;
+            opacity: 0;
+        }
+
+        /* The visible command line */
+        #command-line {
+            display: flex;
+            align-items: center;
+        }
+
+        /* Animation de clignotement du curseur */
+        .cursor::after {
+            content: '_';
+            animation: blink 1s step-end infinite;
+            display: inline-block;
+        }
+
+        @keyframes blink {
+            from, to { color: transparent; }
+            50% { color: #22c55e; }
+        }
+    </style>
+</head>
+<body>
+    <div class="terminal-container" onclick="document.getElementById('hidden-input').focus()">
+        <div id="terminal" class="terminal-content">
+            <pre id="output"></pre>
+            <div id="command-line">
+                <span id="prompt" class="prompt"></span>
+                <span id="typed-command"></span>
+                <span class="cursor"></span>
+            </div>
+        </div>
+        <input type="password" id="hidden-input" autofocus>
+    </div>
+    
+    <script>
+        const terminalOutput = document.getElementById('output');
+        const typedCommandSpan = document.getElementById('typed-command');
+        const hiddenInput = document.getElementById('hidden-input');
+        const promptSpan = document.getElementById('prompt');
+
+        let isHacking = false;
+        let schoolName = '';
+        let appState = 'get-school-name';
+        
+        // Données pour la blague
+        const systemePunitions = `
+Nom de l'élève | Groupe | Relance
+-------------------------------------------
+Marc Tremblay  | 419    | Mauvais comportement en classe
+Sara Roy       | 418    | Retard à l'examen de math
+Kevin Gagnon   | 419    | Absence non justifiée à la cafétéria
+Elodie Martel  | 417    | Utilisation d'un téléphone en cours
+`;
+        
+        const commandsHistory = [];
+        let historyIndex = -1;
+
+        // Fonction pour faire défiler jusqu'au bas du terminal
+        function scrollToBottom() {
+            terminal.scrollTop = terminal.scrollHeight;
+        }
+
+        // Séquence de démarrage après que le nom et le mot de passe sont corrects
+        const bootSequence = [
+            `Booting system...`,
+            `Kernel version 5.10.12-amd64 loaded.`,
+            `Checking memory... [OK]`,
+            `Loading network services... [OK]`,
+            `Starting shell... [OK]`,
+            `---\n\n`
+        ];
+
+        async function startBootSequence() {
+            for (const line of bootSequence) {
+                terminalOutput.innerText += line + '\n';
+                scrollToBottom();
+                await new Promise(r => setTimeout(r, 300));
+            }
+            terminalOutput.innerText += `Bienvenue dans le terminal de l'École secondaire ${schoolName}.\n`;
+            promptSpan.innerText = `[419-eleve@${schoolName.toLowerCase().replace(/ /g, '-')} ~]$ `;
+            hiddenInput.type = 'text'; // On remet le type d'entrée en 'text'
+        }
+        
+        // Fonction principale pour gérer les commandes
+        async function handleCommand(commandToProcess) {
+            if (isHacking) return; // Ne rien faire si on est en mode "piratage"
+            
+            commandsHistory.push(commandToProcess);
+            historyIndex = commandsHistory.length;
+
+            const command = commandToProcess.split(' ')[0];
+            let output = '';
+
+            switch (command) {
+                case 'help':
+                    output = `
+Commandes disponibles:
+  ls           - Lister les fichiers
+  cat          - Afficher le contenu d'un fichier (ex: cat systeme_punitions.db)
+  clear        - Effacer l'écran du terminal
+  exit         - Se déconnecter et redémarrer la simulation
+  hack         - Lancer le script de piratage (ex: hack notes_419.csv)
+  
+Commandes Système:
+  top          - Afficher les processus en cours
+  df -h        - Afficher l'utilisation du disque
+  free -h      - Afficher la mémoire libre
+  users        - Lister les utilisateurs connectés
+  whoami       - Afficher l'utilisateur actuel
+  uptime       - Afficher la durée de fonctionnement du système
+  pwd          - Afficher le répertoire de travail
+  uname        - Afficher les informations du système
+  lscpu        - Afficher les informations du CPU
+  ps aux       - Lister tous les processus
+  kill         - Terminer un processus (ex: kill 1234)
+  reboot       - Redémarrer le système
+  shutdown     - Éteindre le système
+
+Commandes Fichiers:
+  touch        - Créer un fichier vide
+  mkdir        - Créer un répertoire
+  rm           - Supprimer un fichier (ex: rm notes.csv)
+  rmdir        - Supprimer un répertoire
+  cp           - Copier un fichier
+  mv           - Déplacer/renommer un fichier
+  chmod        - Changer les permissions
+  chown        - Changer le propriétaire
+  grep         - Rechercher du texte
+  find         - Rechercher un fichier
+  
+Commandes Réseau:
+  ping         - Tester la connexion au serveur
+  whois        - Afficher les infos sur un fichier
+  nmap         - Simuler un scan de ports
+  dig          - Simuler une requête DNS
+  traceroute   - Simuler un tracé de route
+  ifconfig     - Afficher la configuration réseau
+  netstat -an  - Afficher les connexions réseau
+  netcat       - Simuler une connexion réseau
+  curl         - Simuler une requête HTTP
+  scan-wifi    - Lister les réseaux Wi-Fi disponibles
+  deconnecter-wifi - Déconnecter l'appareil du réseau
+
+Commandes Scolaires:
+  notes        - Afficher les notes de l'élève
+  change-note  - Simuler un changement de note
+  profil       - Afficher un profil d'élève
+  reinitialiser-mot-de-passe - Réinitialiser un mot de passe d'utilisateur
+  annonces     - Afficher les annonces de l'école
+  horaire      - Afficher l'horaire de cours
+  evenements   - Lister les événements à venir
+  inscriptions - Vérifier le statut des inscriptions
+  verrouiller  - Verrouiller une salle de classe
+  liste-profs  - Afficher la liste des professeurs
+  liste-eleves - Afficher la liste des élèves
+  dossier-eleve - Accéder à un dossier d'élève
+  fermeture-systeme - Simuler une fermeture d'urgence du système
+  classe       - Afficher votre classe actuelle
+  cours        - Lister vos cours
+  groupes      - Lister les groupes scolaires
+
+Autres:
+  history      - Afficher l'historique des commandes
+  cal          - Afficher le calendrier du mois
+  date         - Afficher la date et l'heure actuelles
+  echo         - Répéter le texte
+  blague       - Raconter une blague
+  citation     - Afficher une citation inspirante
+`;
+                    break;
+                case 'ls':
+                    output = `total 16
+-rw-r--r-- 1 root   root   4.0K Aug 15 14:30 notes_419.csv
+-rw-r--r-- 1 root   root   2.5K Aug 15 14:31 systeme_punitions.db
+-rw-r--r-- 1 root   root   1.2K Aug 15 14:32 employ_du_temps.pdf`;
+                    break;
+                case 'cat':
+                    if (commandToProcess.includes('systeme_punitions.db')) {
+                        output = systemePunitions;
+                    } else if (commandToProcess.includes('notes_419.csv')) {
+                        output = `
+Nom,Note_Math,Note_Francais,Note_Histoire
+Marc Tremblay,95,88,92
+Sara Roy,78,85,76
+Kevin Gagnon,65,72,68
+Elodie Martel,88,91,85
+`;
+                    } else {
+                        output = `cat: Fichier non trouvé ou non spécifié.`;
+                    }
+                    break;
+                case 'ping':
+                    output = `PING serveur.${schoolName.toLowerCase().replace(/ /g, '-')}.qc (192.168.1.1) 56(84) bytes of data.
+64 bytes from 192.168.1.1: icmp_seq=1 ttl=64 time=0.045 ms
+64 bytes from 192.168.1.1: icmp_seq=2 ttl=64 time=0.051 ms
+64 bytes from 192.168.1.1: icmp_seq=3 ttl=64 time=0.049 ms
+64 bytes from 192.168.1.1: icmp_seq=4 ttl=64 time=0.047 ms
+--- serveur.${schoolName.toLowerCase().replace(/ /g, '-')}.qc ping statistics ---
+4 packets transmitted, 4 received, 0% packet loss, time 3004ms`;
+                    break;
+                case 'whois':
+                    if (commandToProcess.includes('notes_419.csv')) {
+                         output = `
+Domain Name: NOTES_419.CSV
+Registrar URL: https://internal.${schoolName.toLowerCase().replace(/ /g, '-')}.qc
+Updated Date: 2024-08-15T14:30:12.0Z
+Creation Date: 2024-08-15T08:00:00.0Z
+Registrar Abuse Contact Email: abuse@${schoolName.toLowerCase().replace(/ /g, '-')}.qc
+Admin Name: Jean-Pierre Leduc
+Admin Role: Administrateur Système`;
+                    } else {
+                        output = `whois: Fichier non spécifié ou introuvable.`;
+                    }
+                    break;
+                case 'hack':
+                    if (commandToProcess.includes('notes_419.csv')) {
+                        isHacking = true;
+                        terminalOutput.innerText += `\n[+] Initialisation du scanner de ports... [OK]
+        > Balayage de 127.0.0.1:8080/tcp... [OUVERT]
+        > Balayage de 127.0.0.1:443/tcp... [OUVERT]
+[+] Attachement de la session... [OK]
+[+] Exécution du script d'injection 'SQL_Grades_v3.2'... [EN COURS]\n`;
+                        await new Promise(r => setTimeout(r, 1000));
+                        
+                        const hackingSteps = [
+                            `    > Cible: api-notes-securite.${schoolName.toLowerCase().replace(/ /g, '-')}.qc
+        > Lancement de l'exploit via le port 443... [SUCCÈS]`,
+                            `    > Contournement du système de détection des intrusions (IDS)... [SUCCÈS]`,
+                            `[+] Déchiffrement du fichier 'notes_419.csv'...`,
+                            `    > Analyse des clés de chiffrement de type AES-256... [OK]`,
+                            `    > Brute force des permutations... [OK]`,
+                            `    > Reconstruction du fichier original... [SUCCÈS]`,
+                            `[+] Téléchargement des notes...`
+                        ];
+
+                        for (const step of hackingSteps) {
+                            terminalOutput.innerText += `\n${step}\n`;
+                            scrollToBottom();
+                            await new Promise(r => setTimeout(r, 500));
+                        }
+
+                        // Simuler une barre de progression
+                        const progressBar = ['[░░░░░░░░░░]', '[██░░░░░░░░]', '[█████░░░░░]', '[████████░░]', '[██████████]'];
+                        for (let i = 0; i < progressBar.length; i++) {
+                            terminalOutput.innerText += `    > ${i * 20}% ${progressBar[i]}\n`;
+                            scrollToBottom();
+                            await new Promise(r => setTimeout(r, 300));
+                        }
+
+                        terminalOutput.innerText += `\n[+] Téléchargement terminé. Fichier transféré vers un emplacement anonyme.
+[+] Suppression des journaux d'activité (logs)... [SUCCÈS]
+[+] Opération terminée. Déconnexion...\n\n`;
+                        
+                        isHacking = false;
+                        return;
+                    } else {
+                        output = `hack: Spécifiez un fichier à pirater (ex: hack notes_419.csv)`;
+                    }
+                    break;
+                case 'groupes':
+                    let groupeList = 'Liste des groupes scolaires de 410 à 459 :\n\n';
+                    for (let i = 410; i <= 459; i++) {
+                        groupeList += `  - Groupe ${i}\n`;
+                    }
+                    output = groupeList;
+                    break;
+                case 'clear':
+                    terminalOutput.innerText = '';
+                    output = ''; // empty output
+                    break;
+                case 'exit':
+                    appState = 'get-school-name';
+                    schoolName = '';
+                    isHacking = false;
+                    terminalOutput.innerText = `\nDéconnexion du système. Accès au terminal terminé.\n\n`;
+                    
+                    // On remet le prompt et l'input au début
+                    promptSpan.innerText = '';
+                    hiddenInput.value = '';
+                    typedCommandSpan.innerText = '';
+                    
+                    terminalOutput.innerText += `> Entrez le nom de l'école à pirater : `;
+                    hiddenInput.type = 'text';
+                    output = ''; // empty output
+                    break;
+                // --- Nouvelles commandes ---
+                case 'notes':
+                    output = `
+Notes de Marc Tremblay (Groupe 419):
+  Mathématiques: 95%
+  Français: 88%
+  Histoire: 92%
+  Éducation physique: 75%`;
+                    break;
+                case 'change-note':
+                    output = `Erreur: Accès refusé. Les permissions root sont requises pour cette opération.`;
+                    break;
+                case 'profil':
+                    output = `
+Informations de l'élève:
+  Nom: Marc Tremblay
+  Groupe: 419
+  Date de naissance: 12/03/2007
+  Email: marc.tremblay@eleve.qc
+  Statut: En règle`;
+                    break;
+                case 'reinitialiser-mot-de-passe':
+                    output = `Réinitialisation de mot de passe pour 'marc.tremblay'... [Échec]
+Erreur: L'administrateur système a été notifié.`;
+                    break;
+                case 'scan-wifi':
+                    output = `
+Scanning for nearby Wi-Fi networks...
+---------------------------------------------
+SSID                      SIGNAL  SECURITY
+---------------------------------------------
+` + schoolName + `-ELEVE     -45 dBm  WPA2-PSK
+` + schoolName + `-PROF       -30 dBm  WPA2-Enterprise
+VISITEUR                  -60 dBm  Open
+_HIDDEN_NETWORK           -70 dBm  WPA3-SAE
+`;
+                    break;
+                case 'deconnecter-wifi':
+                    output = `Deconnexion de ${schoolName}-ELEVE... [SUCCÈS].
+Reconnexion au réseau... [Échec]`;
+                    break;
+                case 'admin-access':
+                    output = `Tenter d'obtenir l'accès administrateur... [Échec]
+Erreur: Tentative d'escalade des privilèges détectée. L'alerte de sécurité est activée.`;
+                    break;
+                case 'logs':
+                    output = `
+[2024-08-15 15:46] (auth.log) Tentative de connexion de 'eleve' sur 'admin' échouée.
+[2024-08-15 15:45] (sys.log) Process 'terminal.sh' (PID 1234) démarré par 'eleve'.
+[2024-08-15 15:44] (net.log) Ping de 'eleve' vers le serveur '192.168.1.1'.`;
+                    break;
+                case 'firewall':
+                    output = `
+État du pare-feu:
+  Statut: Actif
+  Règles:
+    - Autoriser le trafic sur le port 80 (HTTP)
+    - Autoriser le trafic sur le port 443 (HTTPS)
+    - Bloquer tout le trafic externe non sollicité`;
+                    break;
+                case 'annonces':
+                    output = `
+Annonces de l'école:
+  - 17/08/2024: Journée portes ouvertes.
+  - 20/08/2024: Test de mathématiques du groupe 419.
+  - 25/08/2024: Match de basket-ball inter-écoles.`;
+                    break;
+                case 'horaire':
+                    output = `
+Horaire du groupe 419 (Lundi):
+  08h00 - 09h30: Mathématiques (Salle 210)
+  09h45 - 11h15: Français (Salle 305)
+  11h30 - 12h30: Pause déjeuner
+  12h30 - 14h00: Histoire (Salle 102)
+  14h15 - 15h45: Sciences (Laboratoire)`;
+                    break;
+                case 'evenements':
+                    output = `
+Événements à venir:
+  - 28/08/2024: Fête de la rentrée à la cafétéria.
+  - 05/09/2024: Voyage scolaire au parc provincial.
+  - 10/09/2024: Compétition de programmation.`;
+                    break;
+                case 'inscriptions':
+                    output = `
+Statut des inscriptions:
+  - Groupe 419: Complet (30/30)
+  - Groupe 418: 28/30 places (2 places disponibles)
+  - Groupe 417: 29/30 places (1 place disponible)`;
+                    break;
+                case 'verrouiller':
+                    output = `Erreur: Commande réservée aux administrateurs.`;
+                    break;
+                case 'liste-profs':
+                    output = `
+Liste des professeurs:
+  - Monsieur Leduc (Administrateur)
+  - Madame Dubois (Mathématiques)
+  - Monsieur Fortin (Français)
+  - Madame Gauthier (Histoire)
+  - Monsieur Leblanc (Sciences)`;
+                    break;
+                case 'liste-eleves':
+                    output = `
+Liste des élèves du groupe 419:
+  - Marc Tremblay
+  - Kevin Gagnon
+  - Julie Simard
+  - Thomas Roy`;
+                    break;
+                case 'dossier-eleve':
+                    output = `Erreur: Accès refusé. Les permissions d'administrateur sont requises.`;
+                    break;
+                case 'fermeture-systeme':
+                    output = `
+ATTENTION: Ordre de fermeture du système reçu.
+Déconnexion de tous les utilisateurs... [EN COURS]
+Fermeture des services... [EN COURS]`;
+                    await new Promise(r => setTimeout(r, 2000));
+                    output += `\nSystème fermé.`;
+                    appState = 'get-school-name';
+                    schoolName = '';
+                    isHacking = false;
+                    terminalOutput.innerText = `\nDéconnexion du système. Accès au terminal terminé.\n\n`;
+                    promptSpan.innerText = '';
+                    hiddenInput.value = '';
+                    typedCommandSpan.innerText = '';
+                    terminalOutput.innerText += `> Entrez le nom de l'école à pirater : `;
+                    hiddenInput.type = 'text';
+                    return;
+                case 'classe':
+                    output = `Votre classe actuelle est le groupe 419.`;
+                    break;
+                case 'cours':
+                    output = `
+Vos cours pour le semestre:
+- Mathématiques
+- Français
+- Histoire
+- Éducation physique`;
+                    break;
+                case 'top':
+                    output = `
+  PID USER      PR  NI    VIRT    RES    SHR S  %CPU %MEM     TIME+ COMMAND
+    1 root      20   0  169420   5648   4216 S   0.0  0.1   0:00.12 systemd
+    2 root      20   0       0      0      0 S   0.0  0.0   0:00.00 kthreadd
+    3 root      20   0       0      0      0 S   0.0  0.0   0:00.00 ksoftirqd/0
+   50 eleve     20   0  125432   3872   3128 S   0.0  0.1   0:00.05 bash
+   51 eleve     20   0  134568   4564   3520 R   0.0  0.1   0:00.02 terminal.sh
+`;
+                    break;
+                case 'df':
+                    output = `
+Filesystem     1K-blocks    Used Available Use% Mounted on
+/dev/root        8250000 4500000 3750000  55% /
+devtmpfs         1000000       0 1000000   0% /dev
+tmpfs            1000000       0 1000000   0% /dev/shm
+/dev/sda1         500000  250000  250000  50% /boot
+`;
+                    break;
+                case 'free':
+                    output = `
+              total        used        free      shared  buff/cache   available
+Mem:        8192000     4500000     1000000      250000     2442000     3400000
+Swap:             0           0           0
+`;
+                    break;
+                case 'users':
+                    output = `
+eleve
+prof.p.leduc
+`;
+                    break;
+                case 'whoami':
+                    output = `eleve`;
+                    break;
+                case 'uptime':
+                    const now = new Date();
+                    const bootTime = new Date(now.getTime() - 12345678); // Simuler 3h25 de fonctionnement
+                    output = ` ${now.toLocaleTimeString('fr-FR')},  up 3:25,  1 user,  load average: 0.00, 0.01, 0.05`;
+                    break;
+                case 'pwd':
+                    output = `/home/eleve`;
+                    break;
+                case 'uname':
+                    output = `Linux 419-eleve 5.10.12-amd64 #1 SMP Debian 5.10.12-1 (2021-04-12) x86_64 GNU/Linux`;
+                    break;
+                case 'lscpu':
+                    output = `
+Architecture:        x86_64
+CPU(s):              8
+Thread(s) per core:  2
+Core(s) per socket:  4
+Model name:          Intel(R) Core(TM) i7-8700 CPU @ 3.20GHz
+`;
+                    break;
+                case 'lsusb':
+                    output = `
+Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
+Bus 001 Device 002: ID 046d:c077 Logitech, Inc. G305 Gaming Mouse
+Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+`;
+                    break;
+                case 'lspci':
+                    output = `
+00:00.0 Host bridge: Intel Corporation 8th Gen Core Processor Host Bridge/DRAM Registers (rev 07)
+00:02.0 VGA compatible controller: Intel Corporation UHD Graphics 630 (Desktop)
+00:14.0 USB controller: Intel Corporation 200 Series/Z370 Chipset Family USB 3.0 xHCI Controller (rev 10)
+`;
+                    break;
+                case 'ps':
+                    output = `
+USER       PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
+root         1  0.0  0.1 169420  5648 ?        Ss   Aug15   0:00 /sbin/init
+root         2  0.0  0.0      0     0 ?        S    Aug15   0:00 [kthreadd]
+eleve       50  0.0  0.1 125432  3872 ?        S    Aug15   0:00 -bash
+eleve      150  0.0  0.1 134568  4564 ?        R+   15:45   0:00 ps aux
+`;
+                    break;
+                case 'kill':
+                    const pidToKill = commandToProcess.split(' ')[1];
+                    if (pidToKill && !isNaN(parseInt(pidToKill))) {
+                        output = `kill: killing process with PID ${pidToKill}... [SUCCÈS]`;
+                    } else {
+                        output = `kill: Spécifiez un numéro de processus (PID) valide.`;
+                    }
+                    break;
+                case 'touch':
+                    const touchFile = commandToProcess.split(' ')[1];
+                    if (touchFile) {
+                        output = `touch: Création de '${touchFile}'`;
+                    } else {
+                        output = `touch: Spécifiez un fichier à créer.`;
+                    }
+                    break;
+                case 'mkdir':
+                    const mkdirDir = commandToProcess.split(' ')[1];
+                    if (mkdirDir) {
+                        output = `mkdir: Création du répertoire '${mkdirDir}'`;
+                    } else {
+                        output = `mkdir: Spécifiez un répertoire à créer.`;
+                    }
+                    break;
+                case 'rm':
+                    const rmFile = commandToProcess.split(' ')[1];
+                    if (rmFile && rmFile.includes('notes.csv')) {
+                        output = `rm: Suppression de 'notes.csv'... [SUCCÈS]`;
+                    } else {
+                        output = `rm: Fichier non spécifié ou accès refusé.`;
+                    }
+                    break;
+                case 'rmdir':
+                    const rmdirDir = commandToProcess.split(' ')[1];
+                    if (rmdirDir) {
+                        output = `rmdir: Suppression du répertoire '${rmdirDir}'`;
+                    } else {
+                        output = `rmdir: Spécifiez un répertoire à supprimer.`;
+                    }
+                    break;
+                case 'cp':
+                    output = `cp: copie réussie.`;
+                    break;
+                case 'mv':
+                    output = `mv: déplacement réussi.`;
+                    break;
+                case 'chmod':
+                    output = `chmod: permissions changées avec succès.`;
+                    break;
+                case 'chown':
+                    output = `chown: propriétaire changé avec succès.`;
+                    break;
+                case 'grep':
+                    output = `grep: Aucun résultat trouvé pour la recherche.`;
+                    break;
+                case 'find':
+                    output = `/home/eleve/notes_419.csv
+/var/log/notes_419_backup.log`;
+                    break;
+                case 'nmap':
+                    output = `
+Starting Nmap 7.80 ( https://nmap.org ) at 2024-08-15 15:45 CEST
+Nmap scan report for ${schoolName.toLowerCase().replace(/ /g, '-')}.qc (192.168.1.1)
+Host is up (0.0049s latency).
+Not shown: 998 filtered ports
+PORT     STATE SERVICE
+22/tcp   open  ssh
+80/tcp   open  http
+443/tcp  open  https
+`;
+                    break;
+                case 'dig':
+                    output = `
+; <<>> DiG 9.11.3-1ubuntu1.1-Ubuntu <<>> ${schoolName.toLowerCase().replace(/ /g, '-')}.qc
+;; ANSWER SECTION:
+${schoolName.toLowerCase().replace(/ /g, '-')}.qc.   3600  IN  A   192.168.1.1
+`;
+                    break;
+                case 'traceroute':
+                    output = `
+traceroute to ${schoolName.toLowerCase().replace(/ /g, '-')}.qc (192.168.1.1), 30 hops max
+ 1  * * *
+ 2  192.168.0.1  0.589 ms  0.712 ms  0.645 ms
+ 3  serveur.${schoolName.toLowerCase().replace(/ /g, '-')}.qc (192.168.1.1)  0.451 ms  0.462 ms  0.439 ms
+`;
+                    break;
+                case 'ifconfig':
+                    output = `
+eth0: flags=4163<UP,BROADCAST,RUNNING,MULTICAST>  mtu 1500
+        inet 192.168.1.100  netmask 255.255.255.0  broadcast 192.168.1.255
+        ether 00:0c:29:1e:c8:a3  txqueuelen 1000  (Ethernet)
+`;
+                    break;
+                case 'netstat':
+                    output = `
+Active Internet connections (w/o servers)
+Proto Recv-Q Send-Q Local Address           Foreign Address         State
+tcp        0      0 127.0.0.1:443           127.0.0.1:56789         ESTABLISHED
+tcp        0      0 192.168.1.100:22        192.168.1.1:54321       ESTABLISHED
+`;
+                    break;
+                case 'netcat':
+                case 'nc':
+                    output = `nc: Connexion à ${schoolName.toLowerCase().replace(/ /g, '-')}.qc... réussie!`;
+                    break;
+                case 'curl':
+                    output = `
+<!doctype html>
+<html>
+<head><title>Bienvenue</title></head>
+<body><h1>Accès au serveur principal de l'école refusé</h1></body>
+</html>`;
+                    break;
+                case 'git':
+                    output = `On branch master
+Your branch is up to date with 'origin/master'.
+nothing to commit, working tree clean`;
+                    break;
+                case 'python':
+                    output = `Python 3.8.10`;
+                    break;
+                case 'node':
+                    output = `v14.17.0`;
+                    break;
+                case 'sudo':
+                    output = `[sudo] Mot de passe pour eleve: 
+Sorry, try again.
+[sudo] Mot de passe pour eleve: 
+sudo: 1 incorrect password attempt`;
+                    break;
+                case 'su':
+                    output = `
+Mot de passe: 
+su: Authentication failure`;
+                    break;
+                case 'ssh':
+                    output = `
+ssh: Connexion au serveur refusée.`;
+                    break;
+                case 'passwd':
+                    output = `
+Changing password for eleve.
+(current) UNIX password: 
+passwd: Authentication token manipulation error
+passwd: password unchanged`;
+                    break;
+                case 'history':
+                    output = commandsHistory.map((cmd, index) => `${index + 1}  ${cmd}`).join('\n');
+                    break;
+                case 'cal':
+                    output = `      août 2024      
+Lu Ma Me Je Ve Sa Di
+             1  2  3  4
+ 5  6  7  8  9 10 11
+12 13 14 15 16 17 18
+19 20 21 22 23 24 25
+26 27 28 29 30 31`;
+                    break;
+                case 'date':
+                    output = new Date().toString();
+                    break;
+                case 'echo':
+                    const echoText = commandToProcess.substring(command.length).trim();
+                    output = echoText;
+                    break;
+                case 'blague':
+                    output = `
+Qu'est-ce qu'un ver de terre sur une pomme?
+Une queue de poire !`;
+                    break;
+                case 'citation':
+                    output = `
+"L'éducation est l'arme la plus puissante que vous puissiez utiliser pour changer le monde."
+- Nelson Mandela`;
+                    break;
+                default:
+                    output = 'Commande non reconnue. Tapez \'help\' pour obtenir de l\'aide.';
+            }
+
+            if (output !== '') {
+                terminalOutput.innerText += `${output}\n\n`;
+            }
+
+            hiddenInput.value = '';
+            typedCommandSpan.innerText = '';
+            scrollToBottom();
+        }
+        
+        // Écouter la saisie de l'utilisateur sur le champ caché
+        hiddenInput.addEventListener('input', () => {
+            if (!isHacking) {
+                typedCommandSpan.innerText = hiddenInput.value;
+            }
+        });
+
+        // Écouter la touche Entrée pour traiter les commandes
+        hiddenInput.addEventListener('keydown', async (event) => {
+            if (event.key === 'Enter' && !isHacking) {
+                event.preventDefault();
+
+                const userInput = hiddenInput.value.trim();
+                
+                if (appState === 'get-school-name') {
+                    schoolName = userInput;
+                    if (schoolName.length > 0) {
+                        appState = 'get-password';
+                        terminalOutput.innerText += `> ${userInput}\n\n`;
+                        hiddenInput.value = '';
+                        typedCommandSpan.innerText = '';
+                        terminalOutput.innerText += `> Mot de passe pour l'École secondaire ${schoolName} : `;
+                        hiddenInput.type = 'password';
+                    } else {
+                        terminalOutput.innerText += `> \n\nLe nom de l'école ne peut pas être vide. Veuillez réessayer.\n\n> Entrez le nom de l'école à pirater : `;
+                        hiddenInput.value = '';
+                        typedCommandSpan.innerText = '';
+                    }
+                } else if (appState === 'get-password') {
+                    const password = userInput;
+                    terminalOutput.innerText += `${'*'.repeat(password.length)}\n\n`;
+                    if (password === '04') {
+                        appState = 'main-app';
+                        terminalOutput.innerText += `Connexion réussie. Accès au terminal.\n\n`;
+                        await startBootSequence();
+                    } else {
+                        terminalOutput.innerText += `Mot de passe incorrect. Accès refusé.\n\n> Mot de passe pour l'École secondaire ${schoolName} : `;
+                        hiddenInput.value = '';
+                        typedCommandSpan.innerText = '';
+                    }
+                } else {
+                    terminalOutput.innerText += `${promptSpan.innerText}${userInput}\n`;
+                    await handleCommand(userInput.toLowerCase());
+                }
+            } else if (event.key === 'ArrowUp' && appState === 'main-app') {
+                event.preventDefault();
+                if (historyIndex > 0) {
+                    historyIndex--;
+                    hiddenInput.value = commandsHistory[historyIndex];
+                    typedCommandSpan.innerText = hiddenInput.value;
+                }
+            } else if (event.key === 'ArrowDown' && appState === 'main-app') {
+                event.preventDefault();
+                if (historyIndex < commandsHistory.length - 1) {
+                    historyIndex++;
+                    hiddenInput.value = commandsHistory[historyIndex];
+                    typedCommandSpan.innerText = hiddenInput.value;
+                } else if (historyIndex === commandsHistory.length - 1) {
+                    historyIndex = commandsHistory.length;
+                    hiddenInput.value = '';
+                    typedCommandSpan.innerText = '';
+                }
+            }
+        });
+
+        // S'assurer que le champ d'entrée est en focus au chargement
+        window.onload = () => {
+            hiddenInput.focus();
+            terminalOutput.innerText = `\n> Entrez le nom de l'école à pirater : `;
+            hiddenInput.type = 'text';
+        };
+
+        // Refocaliser l'entrée cachée si l'utilisateur clique sur le terminal
+        document.addEventListener('click', () => {
+            hiddenInput.focus();
+        });
+    </script>
+</body>
+</html>
